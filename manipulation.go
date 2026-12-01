@@ -667,14 +667,22 @@ func (s *Selection) eachNodeHtml(htmlStr string, isParent bool, mergeFn func(n *
 		var context *html.Node
 		if isParent {
 			context = n.Parent
+			if context == nil {
+				continue
+			}
+			if context.Type != html.ElementNode {
+				// The parent is not an element (e.g. the document node
+				// parent of the <html> element), which ParseFragment
+				// rejects. Parse in a dummy element context instead,
+				// as WrapHtml does; the nodes are still inserted next
+				// to n by mergeFn.
+				context = &html.Node{Type: html.ElementNode}
+			}
 		} else {
 			if n.Type != html.ElementNode {
 				continue
 			}
 			context = n
-		}
-		if context == nil {
-			continue
 		}
 		nodes := cachedParseHtmlWithContext(cache, htmlStr, context, s.parseOpts())
 		mergeFn(n, cloneNodes(nodes))
