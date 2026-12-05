@@ -710,6 +710,38 @@ func TestWrapHtmlDocumentParent(t *testing.T) {
 	}
 }
 
+func TestHtmlManipulationOnHtmlElement(t *testing.T) {
+	// The <html> element's parent is the document node, not an element, so
+	// parsing the fragment in the parent's context used to panic with
+	// "html: ParseFragment of non-element Node" (WrapHtml had the same
+	// problem until #633, which only fixed the Wrap* methods).
+	for _, tc := range []struct {
+		name  string
+		fn    func(*Selection, string) *Selection
+		html  string
+		check func(*Document) bool
+	}{
+		{"AfterHtml", (*Selection).AfterHtml, `<div id="after"></div>`, func(doc *Document) bool {
+			return doc.Find("html + #after").Length() == 1
+		}},
+		{"BeforeHtml", (*Selection).BeforeHtml, `<div id="before"></div>`, func(doc *Document) bool {
+			return doc.Find("#before + html").Length() == 1
+		}},
+		{"ReplaceWithHtml", (*Selection).ReplaceWithHtml, `<div id="repl"></div>`, func(doc *Document) bool {
+			return doc.Find("html").Length() == 0 && doc.Find("#repl").Length() == 1
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadString(t, `<!doctype html><html><head></head><body><p>x</p></body></html>`)
+			tc.fn(doc.Find("html"), tc.html)
+			if !tc.check(doc) {
+				got, _ := OuterHtml(doc.Selection)
+				t.Errorf("%s: resulting document %s", tc.name, got)
+			}
+		})
+	}
+}
+
 func TestParsingRespectsVaryingContext(t *testing.T) {
 	docA := loadString(t, `
 	<html>
