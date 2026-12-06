@@ -134,13 +134,18 @@ func (s *Selection) AddClass(class ...string) *Selection {
 // given class.
 func (s *Selection) HasClass(class string) bool {
 	rawClass := class
+	// classTrimReplacer rewrites \t, \r, \n and \f to spaces below, so a space
+	// in the searched string stands for any ASCII whitespace in the raw
+	// attribute value. The raw-value pre-check is therefore only valid when the
+	// searched string holds no space - which is the common single-class case.
+	rawPreCheck := !strings.Contains(rawClass, " ")
 	class = " " + class + " "
 	for _, n := range s.Nodes {
 		if n.Type != html.ElementNode {
 			continue
 		}
 		if attr := getAttributePtr("class", n); attr != nil {
-			if !strings.Contains(attr.Val, rawClass) {
+			if rawPreCheck && !strings.Contains(attr.Val, rawClass) {
 				continue
 			}
 			val := classTrimReplacer.Replace(attr.Val)
