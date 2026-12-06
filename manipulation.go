@@ -379,6 +379,25 @@ func (s *Selection) WrapSelection(sel *Selection) *Selection {
 	return s.wrapNodes(sel.Nodes...)
 }
 
+// isHtmlElement reports whether n is the <html> element.
+func isHtmlElement(n *html.Node) bool {
+	return n != nil && n.Type == html.ElementNode &&
+		(n.DataAtom == atom.Html || n.Data == "html")
+}
+
+// fragmentContext returns the node to use as the fragment parse context for
+// n, or a dummy element when n cannot be used as one. The <html> element is
+// not usable: net/html's fragment parser treats it as a document root and
+// synthesizes <head>/<body> wrappers around the fragment, so parsing in its
+// context duplicates those elements in the document. This mirrors the dummy
+// context already used when the parent is not an element.
+func fragmentContext(n *html.Node) *html.Node {
+	if isHtmlElement(n) {
+		return &html.Node{Type: html.ElementNode}
+	}
+	return n
+}
+
 // WrapHtml wraps each element in the set of matched elements inside the inner-
 // most child of the given HTML.
 //
@@ -390,7 +409,7 @@ func (s *Selection) WrapHtml(htmlStr string) *Selection {
 		if parent == nil || parent.Type != html.ElementNode {
 			parent = &html.Node{Type: html.ElementNode}
 		}
-		nodes := cachedParseHtmlWithContext(cache, htmlStr, parent, s.parseOpts())
+		nodes := cachedParseHtmlWithContext(cache, htmlStr, fragmentContext(parent), s.parseOpts())
 		newSingleSelection(n, s.document).wrapAllNodes(cloneNodes(nodes)...)
 	}
 	return s
@@ -452,7 +471,7 @@ func (s *Selection) WrapAllHtml(htmlStr string) *Selection {
 		// The wrapper takes the place of the first node, so parse it in the
 		// context of that node's parent, as WrapHtml does.
 		context = s.Nodes[0].Parent
-		if context != nil && context.Type == html.ElementNode {
+		if context != nil && context.Type == html.ElementNode && !isHtmlElement(context) {
 			nodes = parseHtmlWithContext(htmlStr, context, s.parseOpts())
 		} else {
 			nodes = parseHtml(htmlStr, s.parseOpts())
@@ -534,7 +553,7 @@ func (s *Selection) WrapInnerHtml(htmlStr string) *Selection {
 		if n.Type != html.ElementNode {
 			continue
 		}
-		nodes := cachedParseHtmlWithContext(cache, htmlStr, n, s.parseOpts())
+		nodes := cachedParseHtmlWithContext(cache, htmlStr, fragmentContext(n), s.parseOpts())
 		newSingleSelection(n, s.document).wrapInnerNodes(cloneNodes(nodes)...)
 	}
 	return s
@@ -679,12 +698,18 @@ func (s *Selection) eachNodeHtml(htmlStr string, isParent bool, mergeFn func(n *
 				// as WrapHtml does; the nodes are still inserted next
 				// to n by mergeFn.
 				context = &html.Node{Type: html.ElementNode}
+			} else {
+				// The <html> element is not a usable context either:
+				// ParseFragment treats it as a document root and
+				// synthesizes <head>/<body> wrappers around the
+				// fragment (see fragmentContext).
+				context = fragmentContext(context)
 			}
 		} else {
 			if n.Type != html.ElementNode {
 				continue
 			}
-			context = n
+			context = fragmentContext(n)
 		}
 		nodes := cachedParseHtmlWithContext(cache, htmlStr, context, s.parseOpts())
 		mergeFn(n, cloneNodes(nodes))

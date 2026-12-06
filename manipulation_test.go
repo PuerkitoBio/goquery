@@ -961,3 +961,89 @@ func TestSetHtmlFormAncestorContext(t *testing.T) {
 	assertLength(t, doc.Find("#t-in form").Nodes, 0)
 	assertLength(t, doc.Find("#t-in input").Nodes, 1)
 }
+
+func TestHtmlElementContext(t *testing.T) {
+	// Parsing a fragment with the <html> element as context makes
+	// net/html synthesize <head>/<body> wrappers around the fragment, so
+	// inserting next to <head> or <body> (or into <html> itself) used to
+	// duplicate those elements in the document. The fragment must be parsed
+	// in a dummy element context instead, as it already is when the parent
+	// is not an element.
+	page := `<html><head><title>T</title></head><body><div id="d"><p>hi</p></div></body></html>`
+
+	t.Run("AfterHtml on body", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("body").AfterHtml("<p>tail</p>")
+
+		assertLength(t, doc.Find("head").Nodes, 1)
+		assertLength(t, doc.Find("body").Nodes, 1)
+		assertLength(t, doc.Find("html > p").Nodes, 1)
+	})
+
+	t.Run("BeforeHtml on head", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("head").BeforeHtml("<meta name='b'>")
+
+		assertLength(t, doc.Find("head").Nodes, 1)
+		assertLength(t, doc.Find("body").Nodes, 1)
+		assertLength(t, doc.Find("html > meta").Nodes, 1)
+	})
+
+	t.Run("AppendHtml on html", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("html").AppendHtml("<p>after</p>")
+
+		assertLength(t, doc.Find("head").Nodes, 1)
+		assertLength(t, doc.Find("body").Nodes, 1)
+		assertLength(t, doc.Find("html > p").Nodes, 1)
+	})
+
+	t.Run("PrependHtml on html", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("html").PrependHtml("<p>before</p>")
+
+		assertLength(t, doc.Find("head").Nodes, 1)
+		assertLength(t, doc.Find("body").Nodes, 1)
+		assertLength(t, doc.Find("html > p").Nodes, 1)
+	})
+
+	t.Run("SetHtml on html", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("html").SetHtml("<p>new</p>")
+
+		assertLength(t, doc.Find("head").Nodes, 0)
+		assertLength(t, doc.Find("html > p").Nodes, 1)
+	})
+
+	t.Run("ReplaceWithHtml on body", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("body").ReplaceWithHtml("<div>new</div>")
+
+		assertLength(t, doc.Find("head").Nodes, 1)
+		assertLength(t, doc.Find("body").Nodes, 0)
+		assertLength(t, doc.Find("html > div").Nodes, 1)
+	})
+
+	t.Run("WrapHtml on head", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("head").WrapHtml("<div class='w'></div>")
+
+		assertLength(t, doc.Find("head").Nodes, 1)
+		assertLength(t, doc.Find("html > div.w > head").Nodes, 1)
+	})
+
+	t.Run("WrapAllHtml on head", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("head").WrapAllHtml("<div class='w'></div>")
+
+		assertLength(t, doc.Find("html > div.w > head").Nodes, 1)
+	})
+
+	t.Run("WrapInnerHtml on html", func(t *testing.T) {
+		doc := loadString(t, page)
+		doc.Find("html").WrapInnerHtml("<div class='w'></div>")
+
+		assertLength(t, doc.Find("html > div.w").Nodes, 1)
+		assertLength(t, doc.Find("html > div.w > head").Nodes, 1)
+	})
+}
