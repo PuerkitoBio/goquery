@@ -271,7 +271,7 @@ func TestClassOperationsASCIIWhitespace(t *testing.T) {
 						t.Fatal(err)
 					}
 					sel := doc.Find("div")
-					for _, class := range []string{"a", "b"} {
+					for _, class := range []string{"a", "b", "a b"} {
 						if !sel.HasClass(class) {
 							t.Errorf("HasClass(%q) = false for %q", class, markup)
 						}
