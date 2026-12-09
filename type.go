@@ -100,7 +100,14 @@ func NewDocumentFromResponse(res *http.Response) (*Document, error) {
 
 // CloneDocument creates a deep-clone of a document.
 func CloneDocument(doc *Document) *Document {
-	return newDocument(cloneNode(doc.rootNode), doc.Url, doc.parseOptions...)
+	clone := newDocument(cloneNode(doc.rootNode), nil, doc.parseOptions...)
+	if doc.Url != nil {
+		clone.Url = new(*doc.Url)
+		if doc.Url.User != nil {
+			clone.Url.User = new(*doc.Url.User)
+		}
+	}
+	return clone
 }
 
 // Private constructor, make sure all fields are correctly filled.
