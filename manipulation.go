@@ -379,8 +379,13 @@ func (s *Selection) WrapSelection(sel *Selection) *Selection {
 	return s.wrapNodes(sel.Nodes...)
 }
 
-// WrapHtml wraps each element in the set of matched elements inside the inner-
-// most child of the given HTML.
+// WrapHtml wraps each matched element in a separate copy of the given HTML.
+//
+// Start htmlStr with a single root element. Only the first top-level node
+// of the parsed fragment is used, so even a leading newline can make a text
+// node the wrapper. Whitespace inside the root element is fine. WrapHtml
+// follows the first child element at each level and appends the matched
+// element to the innermost one.
 //
 // It returns the original set of elements.
 func (s *Selection) WrapHtml(htmlStr string) *Selection {
@@ -440,9 +445,9 @@ func (s *Selection) WrapAllSelection(sel *Selection) *Selection {
 	return s.wrapAllNodes(sel.Nodes...)
 }
 
-// WrapAllHtml wraps the given HTML structure around all elements in the set of
-// matched elements. The matched child is cloned before being inserted into the
-// document.
+// WrapAllHtml wraps all matched elements together in the given HTML.
+// As with [Selection.WrapHtml], start htmlStr with a single root element
+// without leading whitespace.
 //
 // It returns the original set of elements.
 func (s *Selection) WrapAllHtml(htmlStr string) *Selection {
@@ -522,10 +527,9 @@ func (s *Selection) WrapInnerSelection(sel *Selection) *Selection {
 	return s.wrapInnerNodes(sel.Nodes...)
 }
 
-// WrapInnerHtml wraps an HTML structure, matched by the given selector, around
-// the content of element in the set of matched elements. The matched child is
-// cloned before being inserted into the document. Non-element nodes in the
-// selection are skipped.
+// WrapInnerHtml wraps the contents of each matched element in the given HTML.
+// As with [Selection.WrapHtml], start htmlStr with a single root element
+// without leading whitespace. Non-element nodes in the selection are skipped.
 //
 // It returns the original set of elements.
 func (s *Selection) WrapInnerHtml(htmlStr string) *Selection {
