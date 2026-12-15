@@ -146,3 +146,27 @@ func ExampleText() {
 	// Output:
 	// Hello world
 }
+
+func ExampleSelection_WrapHtml() {
+	doc, err := goquery.NewDocumentFromReader(strings.NewReader("<p>one</p><p>two</p>"))
+	if err != nil {
+		log.Fatal(err)
+	}
+
+	// Start the fragment with the opening tag, before the first newline.
+	doc.Find("p").WrapHtml(`<div>
+<section></section>
+</div>`)
+
+	body, err := doc.Find("body").Html()
+	if err != nil {
+		log.Fatal(err)
+	}
+	fmt.Println(body)
+	// Output:
+	// <div>
+	// <section><p>one</p></section>
+	// </div><div>
+	// <section><p>two</p></section>
+	// </div>
+}
