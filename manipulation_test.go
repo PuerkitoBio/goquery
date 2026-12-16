@@ -3,6 +3,8 @@ package goquery
 import (
 	"log"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 const (
@@ -486,6 +488,230 @@ func TestSetText(t *testing.T) {
 	}
 
 	printSel(t, doc.Selection)
+}
+
+func TestSetTextRawTextElements(t *testing.T) {
+	t.Run("raw-text elements preserve literal text and round-trip", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			src      string
+			selector string
+			text     string
+			wantOut  string
+		}{
+			{
+				name:     "script json",
+				src:      `<script type="application/json">old</script>`,
+				selector: "script",
+				text:     `{"label":"<b>&"}`,
+				wantOut:  `<script type="application/json">{"label":"<b>&"}</script>`,
+			},
+			{
+				name:     "style css",
+				src:      `<style>old</style>`,
+				selector: "style",
+				text:     `a > b[data-x="1"]::before { content: "a & b"; }`,
+				wantOut:  `<style>a > b[data-x="1"]::before { content: "a & b"; }</style>`,
+			},
+			{
+				name:     "xmp",
+				src:      `<xmp>old</xmp>`,
+				selector: "xmp",
+				text:     `a < b & "c"`,
+				wantOut:  `<xmp>a < b & "c"</xmp>`,
+			},
+			{
+				name:     "iframe",
+				src:      `<iframe>old</iframe>`,
+				selector: "iframe",
+				text:     `a < b & "c"`,
+				wantOut:  `<iframe>a < b & "c"</iframe>`,
+			},
+			{
+				name:     "noembed",
+				src:      `<noembed>old</noembed>`,
+				selector: "noembed",
+				text:     `a < b & "c"`,
+				wantOut:  `<noembed>a < b & "c"</noembed>`,
+			},
+			{
+				name:     "noframes",
+				src:      `<noframes>old</noframes>`,
+				selector: "noframes",
+				text:     `a < b & "c"`,
+				wantOut:  `<noframes>a < b & "c"</noframes>`,
+			},
+			{
+				name:     "noscript",
+				src:      `<noscript>old</noscript>`,
+				selector: "noscript",
+				text:     `a < b & "c"`,
+				wantOut:  `<noscript>a < b & "c"</noscript>`,
+			},
+			{
+				name:     "plaintext",
+				src:      `<plaintext>old`,
+				selector: "plaintext",
+				text:     `a < b & "c"`,
+				wantOut:  `<plaintext>a < b & "c"`,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := loadString(t, tc.src)
+				sel := doc.Find(tc.selector)
+				if got := sel.SetText(tc.text); got != sel {
+					t.Fatal("SetText did not return the original selection")
+				}
+				if got := sel.Text(); got != tc.text {
+					t.Errorf("Text() = %q, want %q", got, tc.text)
+				}
+				out, err := OuterHtml(sel)
+				if err != nil {
+					t.Fatalf("OuterHtml error: %v", err)
+				}
+				if out != tc.wantOut {
+					t.Errorf("OuterHtml() = %q, want %q", out, tc.wantOut)
+				}
+
+				reparsed := loadString(t, out)
+				if got := reparsed.Find(tc.selector).Text(); got != tc.text {
+					t.Errorf("reparsed Text() = %q, want %q", got, tc.text)
+				}
+			})
+		}
+	})
+
+	t.Run("ordinary, rcdata, and foreign elements serialize escaped", func(t *testing.T) {
+		for _, tc := range []struct {
+			name     string
+			src      string
+			selector string
+			text     string
+			wantOut  string
+		}{
+			{
+				name:     "div",
+				src:      `<div><span>old</span></div>`,
+				selector: "div",
+				text:     `{"label":"<b>&"}`,
+				wantOut:  `<div>{&#34;label&#34;:&#34;&lt;b&gt;&amp;&#34;}</div>`,
+			},
+			{
+				name:     "textarea preserves leading newline",
+				src:      `<textarea>old</textarea>`,
+				selector: "textarea",
+				text:     "\n<tag>&\"x\"",
+				wantOut:  "<textarea>\n\n&lt;tag&gt;&amp;&#34;x&#34;</textarea>",
+			},
+			{
+				name:     "title",
+				src:      `<head><title>old</title></head>`,
+				selector: "title",
+				text:     `A & B < C`,
+				wantOut:  `<title>A &amp; B &lt; C</title>`,
+			},
+			{
+				name:     "svg script stays escaped in foreign namespace",
+				src:      `<svg><script>old</script></svg>`,
+				selector: "script",
+				text:     `a < b & "c"`,
+				wantOut:  `<script>a &lt; b &amp; &#34;c&#34;</script>`,
+			},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				doc := loadString(t, tc.src)
+				sel := doc.Find(tc.selector)
+				sel.SetText(tc.text)
+				if got := sel.Text(); got != tc.text {
+					t.Errorf("Text() = %q, want %q", got, tc.text)
+				}
+				out, err := OuterHtml(sel)
+				if err != nil {
+					t.Fatalf("OuterHtml error: %v", err)
+				}
+				if out != tc.wantOut {
+					t.Errorf("OuterHtml() = %q, want %q", out, tc.wantOut)
+				}
+			})
+		}
+	})
+
+	t.Run("mixed selection gives each element its own text node", func(t *testing.T) {
+		doc := loadString(t, `<div><span>old</span></div><script type="application/json">old</script>`)
+		payload := `{"label":"<b>&"}`
+		sel := doc.Find("div, script")
+		sel.SetText(payload)
+
+		div := doc.Find("div")
+		script := doc.Find("script")
+		if div.Get(0).FirstChild == script.Get(0).FirstChild {
+			t.Fatal("expected distinct text nodes for each matched element")
+		}
+		if got := div.Text(); got != payload {
+			t.Errorf("div.Text() = %q, want %q", got, payload)
+		}
+		if got := script.Text(); got != payload {
+			t.Errorf("script.Text() = %q, want %q", got, payload)
+		}
+		if out, err := OuterHtml(div); err != nil || out != `<div>{&#34;label&#34;:&#34;&lt;b&gt;&amp;&#34;}</div>` {
+			t.Errorf("div OuterHtml() = %q, %v", out, err)
+		}
+		if out, err := OuterHtml(script); err != nil || out != `<script type="application/json">{"label":"<b>&"}</script>` {
+			t.Errorf("script OuterHtml() = %q, %v", out, err)
+		}
+	})
+}
+
+func TestSetTextEmpty(t *testing.T) {
+	doc := loadString(t, `<div><span>old</span></div><script>old</script>`)
+	sel := doc.Find("div, script")
+	sel.SetText("")
+
+	if got := sel.Text(); got != "" {
+		t.Errorf("Text() = %q, want empty string", got)
+	}
+	assertLength(t, sel.Contents().Nodes, 0)
+	for _, n := range sel.Nodes {
+		if n.FirstChild != nil {
+			t.Errorf("expected <%s> to have no child nodes after SetText(\"\")", n.Data)
+		}
+	}
+}
+
+func TestSetTextNonElementNodes(t *testing.T) {
+	doc := loadString(t, `<!doctype html><html><body><p>before<!--note--><span>a</span><b>b</b>after</p></body></html>`)
+
+	// DocumentNode and DoctypeNode are skipped without clearing document contents.
+	doc.Selection.SetText("ignored")
+	doc.Selection.Contents().FilterFunction(func(_ int, s *Selection) bool {
+		return s.Get(0).Type != html.ElementNode
+	}).SetText("ignored")
+
+	p := doc.Find("p")
+	contents := p.Contents()
+	if got := contents.SetText("new"); got != contents {
+		t.Fatal("SetText did not return the original selection")
+	}
+
+	gotHtml, err := p.Html()
+	if err != nil {
+		t.Fatalf("Html() error: %v", err)
+	}
+	wantHtml := `before<!--note--><span>new</span><b>new</b>after`
+	if gotHtml != wantHtml {
+		t.Errorf("Html() = %q, want %q", gotHtml, wantHtml)
+	}
+}
+
+func TestSetTextNoMatch(t *testing.T) {
+	doc := loadString(t, `<div>keep</div>`)
+	empty := doc.Find("#notthere")
+	if got := empty.SetText("x"); got != empty {
+		t.Fatal("SetText did not return the original selection")
+	}
+	if got := doc.Find("div").Text(); got != "keep" {
+		t.Errorf("Text() = %q, want %q", got, "keep")
+	}
 }
 
 func TestReplaceWithSelection(t *testing.T) {
