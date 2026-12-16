@@ -330,10 +330,31 @@ func (s *Selection) SetHtml(htmlStr string) *Selection {
 	})
 }
 
-// SetText sets the content of each element in the selection to specified content.
-// The provided text string is escaped.
+// SetText sets the content of each element in the selection to the specified
+// text string, replacing any existing children with a single text node (or
+// leaving the element empty if text is empty). Non-element nodes in the
+// selection are skipped.
+//
+// Because the text is stored directly in a text node rather than parsed as
+// HTML, it is not interpreted as markup; rendering escapes it for ordinary
+// elements and writes it verbatim for HTML raw-text elements such as
+// <script> and <style>.
 func (s *Selection) SetText(text string) *Selection {
-	return s.SetHtml(html.EscapeString(text))
+	for _, n := range s.Nodes {
+		if n.Type != html.ElementNode {
+			continue
+		}
+		for c := n.FirstChild; c != nil; c = n.FirstChild {
+			n.RemoveChild(c)
+		}
+		if text != "" {
+			n.AppendChild(&html.Node{
+				Type: html.TextNode,
+				Data: text,
+			})
+		}
+	}
+	return s
 }
 
 // Unwrap removes the parents of the set of matched elements, leaving the matched
