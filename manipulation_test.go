@@ -2,6 +2,7 @@ package goquery
 
 import (
 	"log"
+	"strings"
 	"testing"
 )
 
@@ -960,4 +961,41 @@ func TestSetHtmlFormAncestorContext(t *testing.T) {
 	assertLength(t, doc.Find("#t-out form input").Nodes, 1)
 	assertLength(t, doc.Find("#t-in form").Nodes, 0)
 	assertLength(t, doc.Find("#t-in input").Nodes, 1)
+}
+
+func TestManipulationNilSelection(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(s *Selection) *Selection
+		want string
+	}{
+		{"AfterSelection", func(s *Selection) *Selection { return s.AfterSelection(nil) }, "<div><p>hi</p></div>"},
+		{"AppendSelection", func(s *Selection) *Selection { return s.AppendSelection(nil) }, "<div><p>hi</p></div>"},
+		{"BeforeSelection", func(s *Selection) *Selection { return s.BeforeSelection(nil) }, "<div><p>hi</p></div>"},
+		{"PrependSelection", func(s *Selection) *Selection { return s.PrependSelection(nil) }, "<div><p>hi</p></div>"},
+		{"ReplaceWithSelection", func(s *Selection) *Selection { return s.ReplaceWithSelection(nil) }, "<div></div>"},
+		{"WrapSelection", func(s *Selection) *Selection { return s.WrapSelection(nil) }, "<div><p>hi</p></div>"},
+		{"WrapAllSelection", func(s *Selection) *Selection { return s.WrapAllSelection(nil) }, "<div><p>hi</p></div>"},
+		{"WrapInnerSelection", func(s *Selection) *Selection { return s.WrapInnerSelection(nil) }, "<div><p>hi</p></div>"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := NewDocumentFromReader(strings.NewReader("<div><p>hi</p></div>"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := doc.Find("p")
+			if got := tc.run(p); got != p {
+				t.Fatalf("%s(nil) did not return original selection", tc.name)
+			}
+			out, err := OuterHtml(doc.Find("div"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out != tc.want {
+				t.Fatalf("%s(nil): got %q, want %q", tc.name, out, tc.want)
+			}
+		})
+	}
 }
