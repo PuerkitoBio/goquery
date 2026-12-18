@@ -133,6 +133,9 @@ func (s *Selection) AddClass(class ...string) *Selection {
 // HasClass determines whether any of the matched elements are assigned the
 // given class.
 func (s *Selection) HasClass(class string) bool {
+	if class == "" {
+		return false
+	}
 	rawClass := class
 	class = " " + class + " "
 	for _, n := range s.Nodes {
