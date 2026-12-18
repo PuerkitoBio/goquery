@@ -230,6 +230,18 @@ func TestHasClass(t *testing.T) {
 	}
 }
 
+func TestHasClassEmptyName(t *testing.T) {
+	for _, classes := range []string{"", " one", "one  two", "one\t\ntwo"} {
+		doc, err := NewDocumentFromReader(strings.NewReader(`<div class="` + classes + `"></div>`))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if doc.Find("div").HasClass("") {
+			t.Errorf("HasClass returned true for an empty name in %q", classes)
+		}
+	}
+}
+
 func TestHasClassNone(t *testing.T) {
 	sel := Doc().Find("h2")
 	if sel.HasClass("toto") {
