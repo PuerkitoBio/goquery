@@ -14,6 +14,53 @@ func TestAttrExists(t *testing.T) {
 	}
 }
 
+func TestQualifiedAttributes(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<svg><use xlink:href="#old" href="#new"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := doc.Find("use")
+	if got, ok := use.Attr("xlink:href"); !ok || got != "#old" {
+		t.Errorf("xlink:href = %q, %v", got, ok)
+	}
+	if got, ok := use.Attr("href"); !ok || got != "#new" {
+		t.Errorf("href = %q, %v", got, ok)
+	}
+
+	use.SetAttr("xlink:href", "#fallback").SetAttr("href", "#current")
+	got, err := OuterHtml(use)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `<use xlink:href="#fallback" href="#current"></use>`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+
+	use.RemoveAttr("href")
+	if _, ok := use.Attr("href"); ok {
+		t.Error("href still present after removal")
+	}
+	if got := use.AttrOr("xlink:href", ""); got != "#fallback" {
+		t.Errorf("removing href changed xlink:href to %q", got)
+	}
+	use.RemoveAttr("xlink:href")
+	if len(use.Get(0).Attr) != 0 {
+		t.Errorf("unexpected attributes: %v", use.Get(0).Attr)
+	}
+}
+
+func TestQualifiedAttrOutsideSVG(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<div xlink:href="old"></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// HTML attributes can also contain a literal colon in the key.
+	div := doc.Find("div").SetAttr("xlink:href", "new")
+	if got, ok := div.Attr("xlink:href"); !ok || got != "new" {
+		t.Errorf("xlink:href = %q, %v", got, ok)
+	}
+}
+
 func TestAttrOr(t *testing.T) {
 	if val := Doc().Find("a").AttrOr("fake-attribute", "alternative"); val != "alternative" {
 		t.Error("Expected an alternative value for 'fake-attribute' attribute.")

@@ -11,7 +11,8 @@ var classTrimReplacer = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\f
 
 // Attr gets the specified attribute's value for the first element in the
 // Selection. To get the value for each element individually, use a looping
-// construct such as Each or Map method.
+// construct such as Each or Map method. Use the qualified name for a
+// namespaced attribute, for example "xlink:href" in SVG.
 func (s *Selection) Attr(attrName string) (string, bool) {
 	if len(s.Nodes) != 0 {
 		if attr := getAttributePtr(attrName, s.Nodes[0]); attr != nil {
@@ -222,13 +223,20 @@ func removeClassFromClasses(classes, cl string) string {
 	}
 }
 
+func attributeName(a html.Attribute) string {
+	if a.Namespace == "" {
+		return a.Key
+	}
+	return a.Namespace + ":" + a.Key
+}
+
 func getAttributePtr(attrName string, n *html.Node) *html.Attribute {
 	if n == nil {
 		return nil
 	}
 
 	for i, a := range n.Attr {
-		if a.Key == attrName {
+		if attributeName(a) == attrName {
 			return &n.Attr[i]
 		}
 	}
@@ -269,7 +277,7 @@ func getClassesSlice(classes string) []string {
 // keeping the remaining attributes in their original order.
 func removeAttr(n *html.Node, attrName string) {
 	for i, a := range n.Attr {
-		if a.Key == attrName {
+		if attributeName(a) == attrName {
 			n.Attr = slices.Delete(n.Attr, i, i+1)
 			return
 		}
