@@ -154,14 +154,18 @@ func (s *Selection) HasClass(class string) bool {
 
 // RemoveClass removes the given class(es) from each element in the set of matched elements.
 // Multiple class names can be specified, separated by a space or via multiple arguments.
-// If no class name is provided, all classes are removed.
+// If no class name is provided, all classes are removed. Providing only empty
+// or whitespace class names is a no-op, as in jQuery.
 func (s *Selection) RemoveClass(class ...string) *Selection {
 	var rclasses []string
 
 	classStr := strings.Trim(strings.Join(class, " "), " \t\r\n\f")
-	remove := classStr == ""
+	remove := len(class) == 0
 
 	if !remove {
+		if classStr == "" {
+			return s
+		}
 		rclasses = getClassesSlice(classStr)
 	}
 

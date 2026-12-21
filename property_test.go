@@ -419,3 +419,17 @@ func TestToggleClassRepeatedInSource(t *testing.T) {
 		t.Error("expected #t to have class a after toggling it back on")
 	}
 }
+
+func TestRemoveClassEmptyArgument(t *testing.T) {
+	for _, classes := range [][]string{{""}, {"  "}, {"", "\t\n"}} {
+		sel := Doc2Clone().Find("#nf1")
+		before, _ := sel.Attr("class")
+
+		sel.RemoveClass(classes...)
+
+		if after, ok := sel.Attr("class"); !ok || after != before {
+			t.Errorf("RemoveClass(%q): got class %q (present=%v), want unchanged %q",
+				classes, after, ok, before)
+		}
+	}
+}
