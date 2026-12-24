@@ -94,7 +94,20 @@ func (s *Selection) Html() (ret string, e error) {
 	var builder strings.Builder
 
 	if len(s.Nodes) > 0 {
-		for c := s.Nodes[0].FirstChild; c != nil; c = c.NextSibling {
+		parent := s.Nodes[0]
+		// Rendering a text node alone loses its raw-text parent context.
+		raw := false
+		if parent.Type == html.ElementNode && parent.Namespace == "" {
+			switch parent.Data {
+			case "iframe", "noembed", "noframes", "noscript", "plaintext", "script", "style", "xmp":
+				raw = true
+			}
+		}
+		for c := parent.FirstChild; c != nil; c = c.NextSibling {
+			if raw && c.Type == html.TextNode {
+				builder.WriteString(c.Data)
+				continue
+			}
 			e = html.Render(&builder, c)
 			if e != nil {
 				return
