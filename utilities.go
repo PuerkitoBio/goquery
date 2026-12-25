@@ -151,6 +151,9 @@ func OuterHtml(s *Selection) (string, error) {
 
 // Loop through all container nodes to search for the target node.
 func sliceContains(container []*html.Node, contained *html.Node) bool {
+	if contained == nil {
+		return false
+	}
 	for _, n := range container {
 		if nodeContains(n, contained) {
 			return true
@@ -162,6 +165,9 @@ func sliceContains(container []*html.Node, contained *html.Node) bool {
 
 // Checks if the contained node is within the container node.
 func nodeContains(container *html.Node, contained *html.Node) bool {
+	if container == nil || contained == nil {
+		return false
+	}
 	// Check if the parent of the contained node is the container node, traversing
 	// upward until the top is reached, or the container is found.
 	for contained = contained.Parent; contained != nil; contained = contained.Parent {
