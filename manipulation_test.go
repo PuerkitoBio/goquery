@@ -421,6 +421,37 @@ func TestSetHtml(t *testing.T) {
 	printSel(t, doc.Selection)
 }
 
+func TestSetHtmlWithDocumentNode(t *testing.T) {
+	const body = `<p>old</p><aside>keep</aside>`
+	for _, tc := range []struct {
+		name  string
+		mixed bool
+		html  string
+		want  string
+	}{
+		{"document only", false, `<b>new</b>`, body},
+		{"document and element", true, `<b>new</b>`, `<p><b>new</b></p><aside>keep</aside>`},
+		{"empty replacement", true, "", `<p></p><aside>keep</aside>`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadString(t, body)
+			sel := doc.Selection
+			if tc.mixed {
+				sel = doc.Find("p").AddBack()
+			}
+			sel.SetHtml(tc.html)
+
+			got, err := doc.Find("body").Html()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("got %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 func TestSetHtmlNoMatch(t *testing.T) {
 	doc := Doc2Clone()
 	q := doc.Find("#notthere")
