@@ -559,6 +559,9 @@ func (s *Selection) wrapInnerNodes(ns ...*html.Node) *Selection {
 	}
 
 	s.Each(func(i int, s *Selection) {
+		if s.Nodes[0].Type != html.ElementNode {
+			return
+		}
 		contents := s.Contents()
 
 		if contents.Size() > 0 {

@@ -3,6 +3,8 @@ package goquery
 import (
 	"log"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 const (
@@ -696,6 +698,104 @@ func TestWrapHtmlContents(t *testing.T) {
 			}
 			if got, err := div.Html(); err != nil || got != tc.want {
 				t.Errorf("Html() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestWrapInnerNonElementNodes(t *testing.T) {
+	methods := []struct {
+		name string
+		wrap func(doc *Document, target *Selection) *Selection
+	}{
+		{"WrapInner", func(_ *Document, target *Selection) *Selection {
+			return target.WrapInner(".w")
+		}},
+		{"WrapInnerMatcher", func(_ *Document, target *Selection) *Selection {
+			return target.WrapInnerMatcher(compileMatcher(".w"))
+		}},
+		{"WrapInnerSelection", func(doc *Document, target *Selection) *Selection {
+			return target.WrapInnerSelection(doc.Find(".w"))
+		}},
+		{"WrapInnerNode", func(doc *Document, target *Selection) *Selection {
+			return target.WrapInnerNode(doc.Find(".w").Get(0))
+		}},
+	}
+
+	for _, m := range methods {
+		t.Run(m.name+"/mixed contents", func(t *testing.T) {
+			doc := loadString(t, `<div>before<!--note--><i>inside</i>after</div><b class="w">!</b>`)
+			div := doc.Find("div")
+			contents := div.Contents()
+
+			if got := m.wrap(doc, contents); got != contents {
+				t.Fatal("did not return the original selection")
+			}
+			if got, err := div.Html(); err != nil || got != `before<!--note--><i><b class="w">!inside</b></i>after` {
+				t.Errorf("Html() = %q, %v; want %q", got, err, `before<!--note--><i><b class="w">!inside</b></i>after`)
+			}
+			if got := div.Text(); got != "before!insideafter" {
+				t.Errorf("Text() = %q; want %q", got, "before!insideafter")
+			}
+			if got := Text(div, nil); got != "before!insideafter" {
+				t.Errorf("Text(div, nil) = %q; want %q", got, "before!insideafter")
+			}
+			for _, n := range contents.Nodes {
+				if n.Type != html.ElementNode && n.FirstChild != nil {
+					t.Errorf("non-element node %v (%q) gained child %+v", n.Type, n.Data, n.FirstChild)
+				}
+			}
+		})
+
+		t.Run(m.name+"/document only", func(t *testing.T) {
+			doc := loadString(t, `<!doctype html><html><body><p>old</p><b class="w">!</b></body></html>`)
+			want, err := OuterHtml(doc.Selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+
+			if got := m.wrap(doc, doc.Selection); got != doc.Selection {
+				t.Fatal("did not return the original selection")
+			}
+			got, err := OuterHtml(doc.Selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != want {
+				t.Errorf("OuterHtml() = %q; want %q", got, want)
+			}
+		})
+
+		t.Run(m.name+"/document and element", func(t *testing.T) {
+			doc := loadString(t, `<!doctype html><html><body><p>old</p><b class="w">!</b></body></html>`)
+			sel := doc.Find("p").AddBack()
+
+			if got := m.wrap(doc, sel); got != sel {
+				t.Fatal("did not return the original selection")
+			}
+			if got, err := doc.Find("p").Html(); err != nil || got != `<b class="w">!old</b>` {
+				t.Errorf("p Html() = %q, %v; want %q", got, err, `<b class="w">!old</b>`)
+			}
+			if doc.Nodes[0].FirstChild == nil || doc.Nodes[0].FirstChild.Type != html.DoctypeNode {
+				t.Errorf("document root first child = %+v; want doctype node", doc.Nodes[0].FirstChild)
+			}
+			if doc.Nodes[0].LastChild == nil || doc.Nodes[0].LastChild.Type != html.ElementNode || doc.Nodes[0].LastChild.Data != "html" {
+				t.Errorf("document root last child = %+v; want html element", doc.Nodes[0].LastChild)
+			}
+		})
+
+		t.Run(m.name+"/doctype", func(t *testing.T) {
+			doc := loadString(t, `<!doctype html><html><body><b class="w">!</b></body></html>`)
+			doctype := doc.Contents().First()
+			if doctype.Get(0).Type != html.DoctypeNode {
+				t.Fatalf("expected doctype node, got %v", doctype.Get(0).Type)
+			}
+
+			if got := m.wrap(doc, doctype); got != doctype {
+				t.Fatal("did not return the original selection")
+			}
+			if doctype.Get(0).FirstChild != nil {
+				t.Errorf("doctype node gained child %+v", doctype.Get(0).FirstChild)
 			}
 		})
 	}
