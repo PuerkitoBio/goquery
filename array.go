@@ -78,9 +78,10 @@ func (s *Selection) Get(index int) *html.Node {
 }
 
 // Index returns the position of the first element within the Selection object
-// relative to its sibling elements.
+// relative to its sibling elements, or -1 if the selection is empty or its
+// first node has no parent.
 func (s *Selection) Index() int {
-	if len(s.Nodes) > 0 {
+	if len(s.Nodes) > 0 && s.Nodes[0].Parent != nil {
 		i := 0
 		for n := s.Nodes[0].PrevSibling; n != nil; n = n.PrevSibling {
 			if n.Type == html.ElementNode {
