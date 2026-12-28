@@ -244,6 +244,38 @@ func TestHasClassNotFirst(t *testing.T) {
 	}
 }
 
+func TestHasClassSingleClassArgument(t *testing.T) {
+	for _, tc := range []struct {
+		markup, class string
+		want          bool
+	}{
+		// Surrounding whitespace is ignored.
+		{`<div class="a b"></div>`, "a", true},
+		{`<div class="a b"></div>`, " b ", true},
+		{`<div class="a b"></div>`, "\ta\n", true},
+		{"<div class=\"a\tb\"></div>", "\r\fb \t", true},
+		{`<div class="a b"></div>`, " z ", false},
+		// Empty or whitespace-only arguments never match.
+		{`<div class="a  b"></div>`, "", false},
+		{`<div class="a  b"></div>`, " ", false},
+		{`<div class="a  b"></div>`, " \t\n\r\f", false},
+		// More than one class never matches, whatever the separator.
+		{`<div class="a b"></div>`, "a b", false},
+		{`<div class="a b"></div>`, " a b ", false},
+		{"<div class=\"a\tb\"></div>", "a\tb", false},
+		{"<div class=\"a\tb\"></div>", "a b", false},
+		{`<div class="a b"></div>`, "a\nb", false},
+	} {
+		doc, err := NewDocumentFromReader(strings.NewReader(tc.markup))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := doc.Find("div").HasClass(tc.class); got != tc.want {
+			t.Errorf("HasClass(%q) = %t for %q, want %t", tc.class, got, tc.markup, tc.want)
+		}
+	}
+}
+
 func TestClassOperationsASCIIWhitespace(t *testing.T) {
 	for _, tc := range []struct {
 		name, separator string
@@ -271,7 +303,7 @@ func TestClassOperationsASCIIWhitespace(t *testing.T) {
 						t.Fatal(err)
 					}
 					sel := doc.Find("div")
-					for _, class := range []string{"a", "b", "a b"} {
+					for _, class := range []string{"a", "b"} {
 						if !sel.HasClass(class) {
 							t.Errorf("HasClass(%q) = false for %q", class, markup)
 						}

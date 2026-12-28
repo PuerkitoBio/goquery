@@ -131,21 +131,23 @@ func (s *Selection) AddClass(class ...string) *Selection {
 }
 
 // HasClass determines whether any of the matched elements are assigned the
-// given class.
+// given class. The class argument must be a single class name. Leading and
+// trailing ASCII whitespace (space, tab, line feed, carriage return and form
+// feed) is ignored, and HasClass returns false if what remains is empty or
+// still contains whitespace, i.e. if it is not exactly one class name.
 func (s *Selection) HasClass(class string) bool {
+	class = strings.Trim(class, " \t\r\n\f")
+	if class == "" || strings.ContainsAny(class, " \t\r\n\f") {
+		return false
+	}
 	rawClass := class
-	// classTrimReplacer rewrites \t, \r, \n and \f to spaces below, so a space
-	// in the searched string stands for any ASCII whitespace in the raw
-	// attribute value. The raw-value pre-check is therefore only valid when the
-	// searched string holds no space - which is the common single-class case.
-	rawPreCheck := !strings.Contains(rawClass, " ")
 	class = " " + class + " "
 	for _, n := range s.Nodes {
 		if n.Type != html.ElementNode {
 			continue
 		}
 		if attr := getAttributePtr("class", n); attr != nil {
-			if rawPreCheck && !strings.Contains(attr.Val, rawClass) {
+			if !strings.Contains(attr.Val, rawClass) {
 				continue
 			}
 			val := classTrimReplacer.Replace(attr.Val)
