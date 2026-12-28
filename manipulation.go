@@ -35,6 +35,9 @@ func (s *Selection) AfterMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) AfterSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.AfterNodes()
+	}
 	return s.AfterNodes(sel.Nodes...)
 }
 
@@ -90,6 +93,9 @@ func (s *Selection) AppendMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) AppendSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.AppendNodes()
+	}
 	return s.AppendNodes(sel.Nodes...)
 }
 
@@ -130,6 +136,9 @@ func (s *Selection) BeforeMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) BeforeSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.BeforeNodes()
+	}
 	return s.BeforeNodes(sel.Nodes...)
 }
 
@@ -207,6 +216,9 @@ func (s *Selection) PrependMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) PrependSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.PrependNodes()
+	}
 	return s.PrependNodes(sel.Nodes...)
 }
 
@@ -285,6 +297,9 @@ func (s *Selection) ReplaceWithMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) ReplaceWithSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.ReplaceWithNodes()
+	}
 	return s.ReplaceWithNodes(sel.Nodes...)
 }
 
@@ -376,6 +391,9 @@ func (s *Selection) WrapMatcher(m Matcher) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.wrapNodes()
+	}
 	return s.wrapNodes(sel.Nodes...)
 }
 
@@ -442,6 +460,9 @@ func (s *Selection) WrapAllMatcher(m Matcher) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapAllSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.wrapAllNodes()
+	}
 	return s.wrapAllNodes(sel.Nodes...)
 }
 
@@ -524,6 +545,9 @@ func (s *Selection) WrapInnerMatcher(m Matcher) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapInnerSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.wrapInnerNodes()
+	}
 	return s.wrapInnerNodes(sel.Nodes...)
 }
 
