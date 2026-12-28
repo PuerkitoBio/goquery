@@ -6,6 +6,19 @@ import (
 	"testing"
 )
 
+func TestHtmlRawText(t *testing.T) {
+	const js = "if (a < b && c > d) run()"
+	doc, err := NewDocumentFromReader(strings.NewReader("<script>" + js + "</script><p>a &amp; b</p>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for selector, want := range map[string]string{"script": js, "p": "a &amp; b"} {
+		if got, err := doc.Find(selector).Html(); err != nil || got != want {
+			t.Errorf("%s.Html() = %q, %v, want %q", selector, got, err, want)
+		}
+	}
+}
+
 func TestAttrExists(t *testing.T) {
 	if val, ok := Doc().Find("a").Attr("href"); !ok {
 		t.Error("Expected a value for the href attribute.")
