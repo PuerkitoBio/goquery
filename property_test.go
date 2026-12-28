@@ -14,6 +14,53 @@ func TestAttrExists(t *testing.T) {
 	}
 }
 
+func TestQualifiedAttributes(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<svg><use xlink:href="#old" href="#new"/></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	use := doc.Find("use")
+	if got, ok := use.Attr("xlink:href"); !ok || got != "#old" {
+		t.Errorf("xlink:href = %q, %v", got, ok)
+	}
+	if got, ok := use.Attr("href"); !ok || got != "#new" {
+		t.Errorf("href = %q, %v", got, ok)
+	}
+
+	use.SetAttr("xlink:href", "#fallback").SetAttr("href", "#current")
+	got, err := OuterHtml(use)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `<use xlink:href="#fallback" href="#current"></use>`; got != want {
+		t.Errorf("got %s, want %s", got, want)
+	}
+
+	use.RemoveAttr("href")
+	if _, ok := use.Attr("href"); ok {
+		t.Error("href still present after removal")
+	}
+	if got := use.AttrOr("xlink:href", ""); got != "#fallback" {
+		t.Errorf("removing href changed xlink:href to %q", got)
+	}
+	use.RemoveAttr("xlink:href")
+	if len(use.Get(0).Attr) != 0 {
+		t.Errorf("unexpected attributes: %v", use.Get(0).Attr)
+	}
+}
+
+func TestQualifiedAttrOutsideSVG(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<div xlink:href="old"></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// HTML attributes can also contain a literal colon in the key.
+	div := doc.Find("div").SetAttr("xlink:href", "new")
+	if got, ok := div.Attr("xlink:href"); !ok || got != "new" {
+		t.Errorf("xlink:href = %q, %v", got, ok)
+	}
+}
+
 func TestAttrOr(t *testing.T) {
 	if val := Doc().Find("a").AttrOr("fake-attribute", "alternative"); val != "alternative" {
 		t.Error("Expected an alternative value for 'fake-attribute' attribute.")
@@ -41,6 +88,52 @@ func TestRemoveAttr(t *testing.T) {
 	_, ok := sel.Attr("id")
 	if ok {
 		t.Error("Expected there to be no id attributes set")
+	}
+}
+
+func TestRemoveAttrKeepsAttributeOrder(t *testing.T) {
+	cases := []struct {
+		remove string
+		want   string
+	}{
+		{"id", `<div href="/x" class="c" title="t" data-k="v"></div>`},
+		{"href", `<div id="i" class="c" title="t" data-k="v"></div>`},
+		{"title", `<div id="i" href="/x" class="c" data-k="v"></div>`},
+		{"data-k", `<div id="i" href="/x" class="c" title="t"></div>`},
+		{"missing", `<div id="i" href="/x" class="c" title="t" data-k="v"></div>`},
+	}
+	for _, c := range cases {
+		t.Run(c.remove, func(t *testing.T) {
+			doc, err := NewDocumentFromReader(strings.NewReader(`<div id="i" href="/x" class="c" title="t" data-k="v"></div>`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			sel := doc.Find("div").RemoveAttr(c.remove)
+			got, err := OuterHtml(sel)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != c.want {
+				t.Errorf("RemoveAttr(%q): got %s, want %s", c.remove, got, c.want)
+			}
+		})
+	}
+}
+
+func TestRemoveClassKeepsAttributeOrder(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<p class="x" id="i" title="t" lang="en"></p>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := doc.Find("p")
+
+	sel.RemoveClass("x")
+	got, err := OuterHtml(sel)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := `<p id="i" title="t" lang="en"></p>`; got != want {
+		t.Errorf("RemoveClass: got %s, want %s", got, want)
 	}
 }
 
@@ -371,5 +464,19 @@ func TestToggleClassRepeatedInSource(t *testing.T) {
 	sel.ToggleClass("a")
 	if !sel.HasClass("a") {
 		t.Error("expected #t to have class a after toggling it back on")
+	}
+}
+
+func TestRemoveClassEmptyArgument(t *testing.T) {
+	for _, classes := range [][]string{{""}, {"  "}, {"", "\t\n"}} {
+		sel := Doc2Clone().Find("#nf1")
+		before, _ := sel.Attr("class")
+
+		sel.RemoveClass(classes...)
+
+		if after, ok := sel.Attr("class"); !ok || after != before {
+			t.Errorf("RemoveClass(%q): got class %q (present=%v), want unchanged %q",
+				classes, after, ok, before)
+		}
 	}
 }

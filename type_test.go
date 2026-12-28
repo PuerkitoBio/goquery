@@ -3,6 +3,7 @@ package goquery
 import (
 	"bytes"
 	"fmt"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -195,6 +196,25 @@ func TestNewDocumentFromResponseNil(t *testing.T) {
 	_, e := NewDocumentFromResponse(nil)
 	if e == nil {
 		t.Error("Expected error, got none")
+	}
+}
+
+func TestCloneDocumentURL(t *testing.T) {
+	doc := loadString(t, "<p>article</p>")
+	if CloneDocument(doc).Url != nil {
+		t.Fatal("cloning a document without a URL should preserve nil")
+	}
+
+	doc.Url = &url.URL{Scheme: "https", Host: "example.org", Path: "/article", User: url.User("alice")}
+	clone := CloneDocument(doc)
+	if clone.Url == nil || clone.Url.String() != doc.Url.String() {
+		t.Fatalf("cloned URL = %v, want %v", clone.Url, doc.Url)
+	}
+
+	clone.Url.Path = "/other"
+	*clone.Url.User = *url.User("bob")
+	if got := doc.Url.String(); got != "https://alice@example.org/article" {
+		t.Errorf("editing the clone changed the original URL to %s", got)
 	}
 }
 

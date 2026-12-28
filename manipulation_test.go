@@ -2,6 +2,7 @@ package goquery
 
 import (
 	"log"
+	"strings"
 	"testing"
 )
 
@@ -618,6 +619,22 @@ func TestWrapAllHtml(t *testing.T) {
 	printSel(t, doc.Selection)
 }
 
+func TestWrapAllHtmlRawTextElement(t *testing.T) {
+	// The wrapper must be parsed in the parent's context. Parsed inside a
+	// textarea it would become text, and the textarea would be lost.
+	doc := loadString(t, `<html><body><textarea>hi</textarea></body></html>`)
+	doc.Find("textarea").WrapAllHtml(`<div class="wrap"></div>`)
+	assertLength(t, doc.Find("body > div.wrap > textarea").Nodes, 1)
+	printSel(t, doc.Selection)
+}
+
+func TestWrapAllHtmlTextNode(t *testing.T) {
+	doc := loadString(t, `<html><body><p>a <b>b</b></p></body></html>`)
+	doc.Find("p").Contents().WrapAllHtml(`<span class="wrap"></span>`)
+	assertLength(t, doc.Find("p > span.wrap > b").Nodes, 1)
+	printSel(t, doc.Selection)
+}
+
 func TestWrapInnerNoContent(t *testing.T) {
 	doc := Doc2Clone()
 	doc.Find(".one").WrapInner(".two")
@@ -660,6 +677,70 @@ func TestWrapInnerHtml(t *testing.T) {
 	assertLength(t, foot.Nodes, 1)
 
 	printSel(t, doc.Selection)
+}
+
+func TestWrapHtmlContents(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		wrap func(*Selection, string) *Selection
+		want string
+	}{
+		{"each", (*Selection).WrapHtml, "<b>before</b><b><!--note--></b><b><i>inside</i></b><b>after</b>"},
+		{"inner", (*Selection).WrapInnerHtml, "before<!--note--><i><b>inside</b></i>after"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadString(t, "<div>before<!--note--><i>inside</i>after</div>")
+			div := doc.Find("div")
+			contents := div.Contents()
+			if got := tc.wrap(contents, "<b></b>"); got != contents {
+				t.Fatal("did not return the original selection")
+			}
+			if got, err := div.Html(); err != nil || got != tc.want {
+				t.Errorf("Html() = %q, %v; want %q", got, err, tc.want)
+			}
+		})
+	}
+}
+
+func TestWrapHtmlDocumentParent(t *testing.T) {
+	doc := loadString(t, `<!doctype html><html><body></body></html>`)
+	root := doc.Find("html")
+	root.WrapHtml("<div></div>")
+	if got := doc.Find("div > html").Get(0); got == nil || got != root.Get(0) {
+		t.Fatal("expected the wrapper to contain the original html element")
+	}
+}
+
+func TestHtmlManipulationOnHtmlElement(t *testing.T) {
+	// The <html> element's parent is the document node, not an element, so
+	// parsing the fragment in the parent's context used to panic with
+	// "html: ParseFragment of non-element Node" (WrapHtml had the same
+	// problem until #633, which only fixed the Wrap* methods).
+	for _, tc := range []struct {
+		name  string
+		fn    func(*Selection, string) *Selection
+		html  string
+		check func(*Document) bool
+	}{
+		{"AfterHtml", (*Selection).AfterHtml, `<div id="after"></div>`, func(doc *Document) bool {
+			return doc.Find("html + #after").Length() == 1
+		}},
+		{"BeforeHtml", (*Selection).BeforeHtml, `<div id="before"></div>`, func(doc *Document) bool {
+			return doc.Find("#before + html").Length() == 1
+		}},
+		{"ReplaceWithHtml", (*Selection).ReplaceWithHtml, `<div id="repl"></div>`, func(doc *Document) bool {
+			return doc.Find("html").Length() == 0 && doc.Find("#repl").Length() == 1
+		}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadString(t, `<!doctype html><html><head></head><body><p>x</p></body></html>`)
+			tc.fn(doc.Find("html"), tc.html)
+			if !tc.check(doc) {
+				got, _ := OuterHtml(doc.Selection)
+				t.Errorf("%s: resulting document %s", tc.name, got)
+			}
+		})
+	}
 }
 
 func TestParsingRespectsVaryingContext(t *testing.T) {
@@ -733,6 +814,8 @@ func TestHtmlWithNonElementNode(t *testing.T) {
 		"PrependHtml":     (*Selection).PrependHtml,
 		"ReplaceWithHtml": (*Selection).ReplaceWithHtml,
 		"SetHtml":         (*Selection).SetHtml,
+		"WrapHtml":        (*Selection).WrapHtml,
+		"WrapInnerHtml":   (*Selection).WrapInnerHtml,
 	}
 	for nm, fn := range cases {
 		// this test is only to make sure that the HTML parsing/manipulation
@@ -878,6 +961,43 @@ func TestSetHtmlFormAncestorContext(t *testing.T) {
 	assertLength(t, doc.Find("#t-out form input").Nodes, 1)
 	assertLength(t, doc.Find("#t-in form").Nodes, 0)
 	assertLength(t, doc.Find("#t-in input").Nodes, 1)
+}
+
+func TestManipulationNilSelection(t *testing.T) {
+	cases := []struct {
+		name string
+		run  func(s *Selection) *Selection
+		want string
+	}{
+		{"AfterSelection", func(s *Selection) *Selection { return s.AfterSelection(nil) }, "<div><p>hi</p></div>"},
+		{"AppendSelection", func(s *Selection) *Selection { return s.AppendSelection(nil) }, "<div><p>hi</p></div>"},
+		{"BeforeSelection", func(s *Selection) *Selection { return s.BeforeSelection(nil) }, "<div><p>hi</p></div>"},
+		{"PrependSelection", func(s *Selection) *Selection { return s.PrependSelection(nil) }, "<div><p>hi</p></div>"},
+		{"ReplaceWithSelection", func(s *Selection) *Selection { return s.ReplaceWithSelection(nil) }, "<div></div>"},
+		{"WrapSelection", func(s *Selection) *Selection { return s.WrapSelection(nil) }, "<div><p>hi</p></div>"},
+		{"WrapAllSelection", func(s *Selection) *Selection { return s.WrapAllSelection(nil) }, "<div><p>hi</p></div>"},
+		{"WrapInnerSelection", func(s *Selection) *Selection { return s.WrapInnerSelection(nil) }, "<div><p>hi</p></div>"},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc, err := NewDocumentFromReader(strings.NewReader("<div><p>hi</p></div>"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p := doc.Find("p")
+			if got := tc.run(p); got != p {
+				t.Fatalf("%s(nil) did not return original selection", tc.name)
+			}
+			out, err := OuterHtml(doc.Find("div"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out != tc.want {
+				t.Fatalf("%s(nil): got %q, want %q", tc.name, out, tc.want)
+			}
+		})
+	}
 }
 
 func TestAppendHtmlNamespaceContext(t *testing.T) {

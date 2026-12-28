@@ -232,3 +232,38 @@ func TestOuterHtml(t *testing.T) {
 		}
 	}
 }
+
+func TestNilNodeContainsHasFind(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<div><p>hello</p></div><span>world</span>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	divs := doc.Find("div")
+	pNode := doc.Find("p").Get(0)
+
+	if divs.Contains(nil) {
+		t.Errorf("Contains(nil): want false, got true")
+	}
+	if !divs.Contains(pNode) {
+		t.Errorf("Contains(pNode): want true, got false")
+	}
+	if nodeContains(nil, pNode) {
+		t.Errorf("nodeContains(nil, pNode): want false, got true")
+	}
+
+	if got := divs.HasNodes(nil).Length(); got != 0 {
+		t.Errorf("HasNodes(nil): want 0, got %d", got)
+	}
+	if got := divs.HasNodes(nil, pNode).Length(); got != 1 {
+		t.Errorf("HasNodes(nil, pNode): want 1, got %d", got)
+	}
+
+	if got := divs.FindNodes(nil).Length(); got != 0 {
+		t.Errorf("FindNodes(nil): want 0, got %d", got)
+	}
+	found := divs.FindNodes(nil, pNode)
+	if found.Length() != 1 || found.Get(0) != pNode {
+		t.Errorf("FindNodes(nil, pNode): want [pNode], got %v", found.Nodes)
+	}
+}

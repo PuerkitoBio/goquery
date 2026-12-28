@@ -35,6 +35,9 @@ func (s *Selection) AfterMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) AfterSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.AfterNodes()
+	}
 	return s.AfterNodes(sel.Nodes...)
 }
 
@@ -90,6 +93,9 @@ func (s *Selection) AppendMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) AppendSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.AppendNodes()
+	}
 	return s.AppendNodes(sel.Nodes...)
 }
 
@@ -130,6 +136,9 @@ func (s *Selection) BeforeMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) BeforeSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.BeforeNodes()
+	}
 	return s.BeforeNodes(sel.Nodes...)
 }
 
@@ -207,6 +216,9 @@ func (s *Selection) PrependMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) PrependSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.PrependNodes()
+	}
 	return s.PrependNodes(sel.Nodes...)
 }
 
@@ -285,6 +297,9 @@ func (s *Selection) ReplaceWithMatcher(m Matcher) *Selection {
 //
 // This follows the same rules as Selection.Append.
 func (s *Selection) ReplaceWithSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.ReplaceWithNodes()
+	}
 	return s.ReplaceWithNodes(sel.Nodes...)
 }
 
@@ -376,18 +391,26 @@ func (s *Selection) WrapMatcher(m Matcher) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.wrapNodes()
+	}
 	return s.wrapNodes(sel.Nodes...)
 }
 
-// WrapHtml wraps each element in the set of matched elements inside the inner-
-// most child of the given HTML.
+// WrapHtml wraps each matched element in a separate copy of the given HTML.
+//
+// Start htmlStr with a single root element. Only the first top-level node
+// of the parsed fragment is used, so even a leading newline can make a text
+// node the wrapper. Whitespace inside the root element is fine. WrapHtml
+// follows the first child element at each level and appends the matched
+// element to the innermost one.
 //
 // It returns the original set of elements.
 func (s *Selection) WrapHtml(htmlStr string) *Selection {
 	cache := make(map[string][]*html.Node)
 	for _, n := range s.Nodes {
 		parent := n.Parent
-		if parent == nil {
+		if parent == nil || parent.Type != html.ElementNode {
 			parent = &html.Node{Type: html.ElementNode}
 		}
 		nodes := cachedParseHtmlWithContext(cache, htmlStr, parent, s.parseOpts())
@@ -437,20 +460,25 @@ func (s *Selection) WrapAllMatcher(m Matcher) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapAllSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.wrapAllNodes()
+	}
 	return s.wrapAllNodes(sel.Nodes...)
 }
 
-// WrapAllHtml wraps the given HTML structure around all elements in the set of
-// matched elements. The matched child is cloned before being inserted into the
-// document.
+// WrapAllHtml wraps all matched elements together in the given HTML.
+// As with [Selection.WrapHtml], start htmlStr with a single root element
+// without leading whitespace.
 //
 // It returns the original set of elements.
 func (s *Selection) WrapAllHtml(htmlStr string) *Selection {
 	var context *html.Node
 	var nodes []*html.Node
 	if len(s.Nodes) > 0 {
-		context = s.Nodes[0]
-		if context.Parent != nil {
+		// The wrapper takes the place of the first node, so parse it in the
+		// context of that node's parent, as WrapHtml does.
+		context = s.Nodes[0].Parent
+		if context != nil && context.Type == html.ElementNode {
 			nodes = parseHtmlWithContext(htmlStr, context, s.parseOpts())
 		} else {
 			nodes = parseHtml(htmlStr, s.parseOpts())
@@ -517,17 +545,23 @@ func (s *Selection) WrapInnerMatcher(m Matcher) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapInnerSelection(sel *Selection) *Selection {
+	if sel == nil {
+		return s.wrapInnerNodes()
+	}
 	return s.wrapInnerNodes(sel.Nodes...)
 }
 
-// WrapInnerHtml wraps an HTML structure, matched by the given selector, around
-// the content of element in the set of matched elements. The matched child is
-// cloned before being inserted into the document.
+// WrapInnerHtml wraps the contents of each matched element in the given HTML.
+// As with [Selection.WrapHtml], start htmlStr with a single root element
+// without leading whitespace. Non-element nodes in the selection are skipped.
 //
 // It returns the original set of elements.
 func (s *Selection) WrapInnerHtml(htmlStr string) *Selection {
 	cache := make(map[string][]*html.Node)
 	for _, n := range s.Nodes {
+		if n.Type != html.ElementNode {
+			continue
+		}
 		nodes := cachedParseHtmlWithContext(cache, htmlStr, n, s.parseOpts())
 		newSingleSelection(n, s.document).wrapInnerNodes(cloneNodes(nodes)...)
 	}
@@ -663,14 +697,22 @@ func (s *Selection) eachNodeHtml(htmlStr string, isParent bool, mergeFn func(n *
 		var context *html.Node
 		if isParent {
 			context = n.Parent
+			if context == nil {
+				continue
+			}
+			if context.Type != html.ElementNode {
+				// The parent is not an element (e.g. the document node
+				// parent of the <html> element), which ParseFragment
+				// rejects. Parse in a dummy element context instead,
+				// as WrapHtml does; the nodes are still inserted next
+				// to n by mergeFn.
+				context = &html.Node{Type: html.ElementNode}
+			}
 		} else {
 			if n.Type != html.ElementNode {
 				continue
 			}
 			context = n
-		}
-		if context == nil {
-			continue
 		}
 		nodes := cachedParseHtmlWithContext(cache, htmlStr, context, s.parseOpts())
 		mergeFn(n, cloneNodes(nodes))
