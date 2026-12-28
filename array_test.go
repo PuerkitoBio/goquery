@@ -1,6 +1,7 @@
 package goquery
 
 import (
+	"strings"
 	"testing"
 
 	"golang.org/x/net/html"
@@ -240,6 +241,21 @@ func TestIndex(t *testing.T) {
 	sel := Doc().Find(".pvk-content")
 	if i := sel.Index(); i != 1 {
 		t.Errorf("Expected index of 1, got %v.", i)
+	}
+}
+
+func TestIndexAfterRemove(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<ul><li>A</li><li>B</li></ul>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	items := doc.Find("li")
+	removed := items.First().Remove()
+	if got := removed.Index(); got != -1 {
+		t.Errorf("removed item Index() = %d, want -1", got)
+	}
+	if got := items.Last().Index(); got != 0 {
+		t.Errorf("remaining first item Index() = %d, want 0", got)
 	}
 }
 
