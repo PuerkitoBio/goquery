@@ -557,23 +557,38 @@ func findWithMatcher(nodes []*html.Node, m Matcher) []*html.Node {
 // Internal implementation to get all parent nodes, stopping at the specified
 // node (or nil if no stop).
 func getParentsNodes(nodes []*html.Node, stopm Matcher, stopNodes []*html.Node) []*html.Node {
-	return mapNodes(nodes, func(i int, n *html.Node) (result []*html.Node) {
+	var result []*html.Node
+	var seen map[*html.Node]bool
+	if len(nodes) > 1 {
+		seen = make(map[*html.Node]bool, len(nodes))
+	}
+	for _, n := range nodes {
 		for p := n.Parent; p != nil; p = p.Parent {
 			if stopm != nil {
 				if stopm.Match(p) {
 					break
 				}
-			} else if len(stopNodes) > 0 {
-				if isInSlice(stopNodes, p) {
-					break
+			} else if len(stopNodes) > 0 && isInSlice(stopNodes, p) {
+				break
+			}
+			if p.Type != html.ElementNode {
+				continue
+			}
+			if seen != nil {
+				if seen[p] {
+					// The rest of this path was already visited, unless a
+					// stateful stop matcher changes where traversal ends.
+					if stopm == nil {
+						break
+					}
+					continue
 				}
+				seen[p] = true
 			}
-			if p.Type == html.ElementNode {
-				result = append(result, p)
-			}
+			result = append(result, p)
 		}
-		return
-	})
+	}
+	return result
 }
 
 // Internal implementation of sibling nodes that return a raw slice of matches.

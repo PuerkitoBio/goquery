@@ -166,6 +166,43 @@ func TestParentsOrder(t *testing.T) {
 	assertSelectionIs(t, sel, ".hero-unit", ".pvk-content", "div.row-fluid", "#cf1", "body", "html")
 }
 
+func TestParentsSharedAncestors(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader("<main><p><a></a><a></a></p><div><a></a></div></main>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	links := doc.Find("a")
+	parents := links.Parents()
+	assertLength(t, parents.Nodes, 5)
+	assertSelectionIs(t, parents, "p", "main", "body", "html", "div")
+	until := links.ParentsUntilNodes(doc.Find("body").Get(0))
+	assertLength(t, until.Nodes, 3)
+	assertSelectionIs(t, until, "p", "main", "div")
+}
+
+type stopOnceMatcher struct {
+	Matcher
+	stopped bool
+}
+
+func (m *stopOnceMatcher) Match(n *html.Node) bool {
+	if !m.stopped && n.Data == "main" {
+		m.stopped = true
+		return true
+	}
+	return false
+}
+
+func TestParentsUntilMatcherSharedAncestors(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader("<main><p><a></a><a></a></p></main>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	parents := doc.Find("a").ParentsUntilMatcher(&stopOnceMatcher{})
+	assertLength(t, parents.Nodes, 4)
+	assertSelectionIs(t, parents, "p", "main", "body", "html")
+}
+
 func TestParentsRollback(t *testing.T) {
 	sel := Doc().Find(".container-fluid")
 	sel2 := sel.Parents().End()
