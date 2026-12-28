@@ -41,6 +41,30 @@ func TestSetAttrNonElementNodes(t *testing.T) {
 	}
 }
 
+func TestSetAttrQualifiedNames(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<svg></svg><math></math><div></div>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sel := doc.Find("svg, math, div")
+	if sel.Length() != 3 {
+		t.Fatalf("expected 3 elements, got %d", sel.Length())
+	}
+	sel.SetAttr("href", "plain").SetAttr("xlink:href", "old").SetAttr("xlink:href", "new")
+	sel.SetAttr("custom:href", "literal")
+	for _, node := range sel.Nodes {
+		// Check the stored fields: both representations render as xlink:href.
+		link := html.Attribute{Namespace: "xlink", Key: "href", Val: "new"}
+		if node.Data == "div" {
+			link = html.Attribute{Key: "xlink:href", Val: "new"}
+		}
+		want := []html.Attribute{{Key: "href", Val: "plain"}, link, {Key: "custom:href", Val: "literal"}}
+		if !reflect.DeepEqual(node.Attr, want) {
+			t.Errorf("%s attributes: got %+v, want %+v", node.Data, node.Attr, want)
+		}
+	}
+}
+
 func TestSetAttrMixedContents(t *testing.T) {
 	doc, err := NewDocumentFromReader(strings.NewReader(`<div>text<!-- note --><b data-mark="old">bold</b><i>italic</i></div>`))
 	if err != nil {

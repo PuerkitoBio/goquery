@@ -11,7 +11,8 @@ var classTrimReplacer = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\f
 
 // Attr gets the specified attribute's value for the first element in the
 // Selection. To get the value for each element individually, use a looping
-// construct such as Each or Map method.
+// construct such as Each or Map method. Use the qualified name for a
+// namespaced attribute, for example "xlink:href" in SVG.
 func (s *Selection) Attr(attrName string) (string, bool) {
 	if len(s.Nodes) != 0 {
 		if attr := getAttributePtr(attrName, s.Nodes[0]); attr != nil {
@@ -30,6 +31,7 @@ func (s *Selection) AttrOr(attrName, defaultValue string) string {
 }
 
 // RemoveAttr removes the named attribute from each element in the set of matched elements.
+// Use the same qualified name as for Attr, for example "xlink:href".
 func (s *Selection) RemoveAttr(attrName string) *Selection {
 	for _, n := range s.Nodes {
 		removeAttr(n, attrName)
@@ -39,6 +41,9 @@ func (s *Selection) RemoveAttr(attrName string) *Selection {
 }
 
 // SetAttr sets the given attribute on each element in the set of matched elements.
+// Use a qualified name such as "xlink:href" to set a namespaced attribute on
+// SVG or MathML elements. As in the HTML parser, other names containing a
+// colon are stored literally.
 func (s *Selection) SetAttr(attrName, val string) *Selection {
 	for _, n := range s.Nodes {
 		if n.Type != html.ElementNode {
@@ -46,7 +51,7 @@ func (s *Selection) SetAttr(attrName, val string) *Selection {
 		}
 		attr := getAttributePtr(attrName, n)
 		if attr == nil {
-			n.Attr = append(n.Attr, html.Attribute{Key: attrName, Val: val})
+			n.Attr = append(n.Attr, newAttribute(n.Namespace, attrName, val))
 		} else {
 			attr.Val = val
 		}
@@ -226,13 +231,33 @@ func removeClassFromClasses(classes, cl string) string {
 	}
 }
 
+func newAttribute(elementNamespace, name, val string) html.Attribute {
+	a := html.Attribute{Key: name, Val: val}
+	if elementNamespace == "svg" || elementNamespace == "math" {
+		// Match adjustForeignAttributes in golang.org/x/net/html.
+		switch name {
+		case "xlink:actuate", "xlink:arcrole", "xlink:href", "xlink:role", "xlink:show",
+			"xlink:title", "xlink:type", "xml:lang", "xml:space", "xmlns:xlink":
+			a.Namespace, a.Key, _ = strings.Cut(name, ":")
+		}
+	}
+	return a
+}
+
+func attributeName(a html.Attribute) string {
+	if a.Namespace == "" {
+		return a.Key
+	}
+	return a.Namespace + ":" + a.Key
+}
+
 func getAttributePtr(attrName string, n *html.Node) *html.Attribute {
 	if n == nil {
 		return nil
 	}
 
 	for i, a := range n.Attr {
-		if a.Key == attrName {
+		if attributeName(a) == attrName {
 			return &n.Attr[i]
 		}
 	}
@@ -273,7 +298,7 @@ func getClassesSlice(classes string) []string {
 // keeping the remaining attributes in their original order.
 func removeAttr(n *html.Node, attrName string) {
 	for i, a := range n.Attr {
-		if a.Key == attrName {
+		if attributeName(a) == attrName {
 			n.Attr = slices.Delete(n.Attr, i, i+1)
 			return
 		}
