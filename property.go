@@ -31,6 +31,7 @@ func (s *Selection) AttrOr(attrName, defaultValue string) string {
 }
 
 // RemoveAttr removes the named attribute from each element in the set of matched elements.
+// Use the same qualified name as for Attr, for example "xlink:href".
 func (s *Selection) RemoveAttr(attrName string) *Selection {
 	for _, n := range s.Nodes {
 		removeAttr(n, attrName)
@@ -40,6 +41,9 @@ func (s *Selection) RemoveAttr(attrName string) *Selection {
 }
 
 // SetAttr sets the given attribute on each element in the set of matched elements.
+// Use a qualified name such as "xlink:href" to set a namespaced attribute on
+// SVG or MathML elements. As in the HTML parser, other names containing a
+// colon are stored literally.
 func (s *Selection) SetAttr(attrName, val string) *Selection {
 	for _, n := range s.Nodes {
 		if n.Type != html.ElementNode {
@@ -47,7 +51,7 @@ func (s *Selection) SetAttr(attrName, val string) *Selection {
 		}
 		attr := getAttributePtr(attrName, n)
 		if attr == nil {
-			n.Attr = append(n.Attr, html.Attribute{Key: attrName, Val: val})
+			n.Attr = append(n.Attr, newAttribute(n.Namespace, attrName, val))
 		} else {
 			attr.Val = val
 		}
@@ -221,6 +225,19 @@ func removeClassFromClasses(classes, cl string) string {
 		}
 		classes = replaced
 	}
+}
+
+func newAttribute(elementNamespace, name, val string) html.Attribute {
+	a := html.Attribute{Key: name, Val: val}
+	if elementNamespace == "svg" || elementNamespace == "math" {
+		// Match adjustForeignAttributes in golang.org/x/net/html.
+		switch name {
+		case "xlink:actuate", "xlink:arcrole", "xlink:href", "xlink:role", "xlink:show",
+			"xlink:title", "xlink:type", "xml:lang", "xml:space", "xmlns:xlink":
+			a.Namespace, a.Key, _ = strings.Cut(name, ":")
+		}
+	}
+	return a
 }
 
 func attributeName(a html.Attribute) string {
