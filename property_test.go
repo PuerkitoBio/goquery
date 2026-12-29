@@ -480,3 +480,33 @@ func TestRemoveClassEmptyArgument(t *testing.T) {
 		}
 	}
 }
+
+func TestAttrNameCaseInsensitiveForHTMLElements(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader(`<div id="main" class="a"></div><svg viewBox="0 0 1 1"></svg>`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	div := doc.Find("div")
+	if val, ok := div.Attr("ID"); !ok || val != "main" {
+		t.Errorf("Attr(ID) = %q, %v; want main, true", val, ok)
+	}
+	div.SetAttr("CLASS", "b")
+	if val, ok := div.Attr("class"); !ok || val != "b" {
+		t.Errorf("after SetAttr(CLASS), Attr(class) = %q, %v; want b, true", val, ok)
+	}
+	if got := len(div.Get(0).Attr); got != 2 {
+		t.Errorf("div has %d attributes, want 2 (no duplicate class): %v", got, div.Get(0).Attr)
+	}
+	div.RemoveAttr("Id")
+	if _, ok := div.Attr("id"); ok {
+		t.Error("RemoveAttr(Id) did not remove id")
+	}
+	// Foreign elements keep case-sensitive attribute names.
+	svg := doc.Find("svg")
+	if _, ok := svg.Attr("viewbox"); ok {
+		t.Error("Attr(viewbox) on svg should not match viewBox")
+	}
+	if val, ok := svg.Attr("viewBox"); !ok || val != "0 0 1 1" {
+		t.Errorf("Attr(viewBox) = %q, %v; want 0 0 1 1, true", val, ok)
+	}
+}
