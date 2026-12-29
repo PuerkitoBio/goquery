@@ -12,7 +12,9 @@ var classTrimReplacer = strings.NewReplacer("\t", " ", "\r", " ", "\n", " ", "\f
 // Attr gets the specified attribute's value for the first element in the
 // Selection. To get the value for each element individually, use a looping
 // construct such as Each or Map method. Use the qualified name for a
-// namespaced attribute, for example "xlink:href" in SVG.
+// namespaced attribute, for example "xlink:href" in SVG. Attribute names
+// are ASCII case-insensitive on HTML elements and case-sensitive on
+// foreign (SVG/MathML) elements.
 func (s *Selection) Attr(attrName string) (string, bool) {
 	if len(s.Nodes) != 0 {
 		if attr := getAttributePtr(attrName, s.Nodes[0]); attr != nil {
@@ -232,6 +234,12 @@ func removeClassFromClasses(classes, cl string) string {
 }
 
 func newAttribute(elementNamespace, name, val string) html.Attribute {
+	if elementNamespace != "svg" && elementNamespace != "math" {
+		// Attribute names on HTML elements are ASCII case-insensitive and
+		// the parser stores them lowercased, so do the same here instead
+		// of creating a second attribute that differs only in case.
+		name = lowerASCII(name)
+	}
 	a := html.Attribute{Key: name, Val: val}
 	if elementNamespace == "svg" || elementNamespace == "math" {
 		// Match adjustForeignAttributes in golang.org/x/net/html.
@@ -251,13 +259,41 @@ func attributeName(a html.Attribute) string {
 	return a.Namespace + ":" + a.Key
 }
 
+// lowerASCII lowercases ASCII letters only, as the HTML parser does for
+// attribute names; other bytes are left untouched.
+func lowerASCII(s string) string {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= 'A' && s[i] <= 'Z' {
+			b := []byte(s)
+			for j := i; j < len(b); j++ {
+				if b[j] >= 'A' && b[j] <= 'Z' {
+					b[j] += 'a' - 'A'
+				}
+			}
+			return string(b)
+		}
+	}
+	return s
+}
+
+// attributeMatches reports whether attribute a of node n has the given name.
+// Names are ASCII case-insensitive on HTML elements, matching getAttribute
+// in the DOM, and case-sensitive on foreign (SVG/MathML) elements, where
+// names such as viewBox are distinguished by case.
+func attributeMatches(n *html.Node, a html.Attribute, attrName string) bool {
+	if n.Namespace == "svg" || n.Namespace == "math" {
+		return attributeName(a) == attrName
+	}
+	return lowerASCII(attributeName(a)) == lowerASCII(attrName)
+}
+
 func getAttributePtr(attrName string, n *html.Node) *html.Attribute {
 	if n == nil {
 		return nil
 	}
 
 	for i, a := range n.Attr {
-		if attributeName(a) == attrName {
+		if attributeMatches(n, a, attrName) {
 			return &n.Attr[i]
 		}
 	}
@@ -298,7 +334,7 @@ func getClassesSlice(classes string) []string {
 // keeping the remaining attributes in their original order.
 func removeAttr(n *html.Node, attrName string) {
 	for i, a := range n.Attr {
-		if attributeName(a) == attrName {
+		if attributeMatches(n, a, attrName) {
 			n.Attr = slices.Delete(n.Attr, i, i+1)
 			return
 		}
