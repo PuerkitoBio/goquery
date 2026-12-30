@@ -131,9 +131,12 @@ func (s *Selection) AddClass(class ...string) *Selection {
 }
 
 // HasClass determines whether any of the matched elements are assigned the
-// given class.
+// given class. It trims surrounding HTML whitespace and returns false if
+// the result is empty or contains more than one class name.
 func (s *Selection) HasClass(class string) bool {
-	if class == "" {
+	const spaces = " \t\r\n\f"
+	class = strings.Trim(class, spaces)
+	if class == "" || strings.ContainsAny(class, spaces) {
 		return false
 	}
 	rawClass := class
