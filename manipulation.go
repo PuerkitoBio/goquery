@@ -744,6 +744,16 @@ func cachedParseHtmlWithContext(cache map[string][]*html.Node, htmlStr string, c
 	if context.Namespace != "" {
 		key = context.Namespace + ":" + key
 	}
+	// A MathML annotation-xml is an HTML integration point only for some
+	// encoding values, so its encoding is part of the parsing context.
+	if context.Namespace == "math" && context.Data == "annotation-xml" {
+		for _, a := range context.Attr {
+			if a.Namespace == "" && strings.EqualFold(a.Key, "encoding") {
+				key += ":encoding=" + strings.ToLower(a.Val)
+				break
+			}
+		}
+	}
 	if hasFormAncestor(context) {
 		key += ":form"
 	}
