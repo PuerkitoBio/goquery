@@ -1093,3 +1093,36 @@ func TestHtmlInsertionNamespaceContext(t *testing.T) {
 		}
 	}
 }
+
+func TestInsertAncestorIntoDescendant(t *testing.T) {
+	const src = `<html><head></head><body><div id="d"><p>1</p><p>2</p></div><b>b</b></body></html>`
+	cases := []struct {
+		name string
+		run  func(d *Document)
+		want string
+	}{
+		{"AppendSelection", func(d *Document) { d.Find("p").AppendSelection(d.Find("#d")) }, src},
+		{"PrependSelection", func(d *Document) { d.Find("p").PrependSelection(d.Find("#d")) }, src},
+		{"AfterSelection", func(d *Document) { d.Find("p").AfterSelection(d.Find("#d")) }, src},
+		{"BeforeSelection", func(d *Document) { d.Find("p").BeforeSelection(d.Find("#d")) }, src},
+		{"ReplaceWithSelection", func(d *Document) { d.Find("p").ReplaceWithSelection(d.Find("#d")) }, src},
+		{"AppendNodes document", func(d *Document) { d.Find("p").AppendNodes(d.Get(0)) }, src},
+		{"AppendSelection ancestor and sibling", func(d *Document) { d.Find("p").AppendSelection(d.Find("#d, b")) },
+			`<html><head></head><body><div id="d"><p>1<b>b</b></p><p>2<b>b</b></p></div></body></html>`},
+		{"ReplaceWithSelection ancestor and sibling", func(d *Document) { d.Find("p").ReplaceWithSelection(d.Find("#d, b")) },
+			`<html><head></head><body><div id="d"><b>b</b><b>b</b></div></body></html>`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := loadString(t, src)
+			tc.run(d)
+			got, err := OuterHtml(d.Selection)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got != tc.want {
+				t.Errorf("got %s, want %s", got, tc.want)
+			}
+		})
+	}
+}
