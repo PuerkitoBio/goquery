@@ -327,7 +327,28 @@ func (s *Selection) ReplaceWithHtml(htmlStr string) *Selection {
 // This follows the same rules as Selection.Append.
 func (s *Selection) ReplaceWithNodes(ns ...*html.Node) *Selection {
 	s.AfterNodes(ns...)
-	return s.Remove()
+	for _, sn := range s.Nodes {
+		// A node that contains the target is not inserted after it, so
+		// if every replacement node contains the target, nothing replaced
+		// it and it stays in the document.
+		if len(ns) > 0 && allContain(ns, sn) {
+			continue
+		}
+		if sn.Parent != nil {
+			sn.Parent.RemoveChild(sn)
+		}
+	}
+	return s
+}
+
+// allContain reports whether every node in ns contains sn.
+func allContain(ns []*html.Node, sn *html.Node) bool {
+	for _, n := range ns {
+		if !nodeContains(n, sn) {
+			return false
+		}
+	}
+	return true
 }
 
 // SetHtml sets the html content of each element in the selection to
@@ -673,6 +694,12 @@ func (s *Selection) manipulateNodes(ns []*html.Node, reverse bool,
 
 	for i, sn := range s.Nodes {
 		for _, n := range ns {
+			// A node cannot be inserted into its own descendant. Moving it
+			// there detaches the target and builds a cycle, and a clone of
+			// it would duplicate the target inside itself. Skip it.
+			if nodeContains(n, sn) {
+				continue
+			}
 			if i != lasti {
 				f(sn, cloneNode(n))
 			} else {
