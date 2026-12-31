@@ -1093,3 +1093,20 @@ func TestHtmlInsertionNamespaceContext(t *testing.T) {
 		}
 	}
 }
+
+func TestAppendHtmlAnnotationXmlEncodingContext(t *testing.T) {
+	const input = `<math><semantics><mi>n</mi>
+	<annotation-xml id="h" encoding="text/html"></annotation-xml>
+	<annotation-xml id="m" encoding="application/mathml+xml"></annotation-xml>
+	</semantics></math>`
+	doc, err := NewDocumentFromReader(strings.NewReader(input))
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Find("annotation-xml").AppendHtml(`<mfrac><mn>1</mn><mn>2</mn></mfrac>`)
+	for id, want := range map[string]string{"#h": "", "#m": "math"} {
+		if got := doc.Find(id + " mfrac").Get(0).Namespace; got != want {
+			t.Errorf("%s: want namespace %q, got %q", id, want, got)
+		}
+	}
+}
