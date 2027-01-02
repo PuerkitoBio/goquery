@@ -32,7 +32,7 @@ func (s *Selection) Union(sel *Selection) *Selection {
 	return s.AddSelection(sel)
 }
 
-// AddNodes adds the specified nodes to those in the
+// AddNodes adds the specified non-nil nodes to those in the
 // current selection and returns a new Selection object.
 func (s *Selection) AddNodes(nodes ...*html.Node) *Selection {
 	return pushStack(s, appendWithoutDuplicates(s.Nodes[:len(s.Nodes):len(s.Nodes)], nodes, nil))
