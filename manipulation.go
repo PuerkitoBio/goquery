@@ -429,6 +429,10 @@ func (s *Selection) WrapNode(n *html.Node) *Selection {
 }
 
 func (s *Selection) wrapNodes(ns ...*html.Node) *Selection {
+	if len(ns) == 0 || ns[0] == nil {
+		return s
+	}
+
 	s.Each(func(i int, ss *Selection) {
 		ss.wrapAllNodes(ns...)
 	})
@@ -500,7 +504,7 @@ func (s *Selection) wrapAllNodes(ns ...*html.Node) *Selection {
 //
 // It returns the original set of elements.
 func (s *Selection) WrapAllNode(n *html.Node) *Selection {
-	if s.Size() == 0 {
+	if s.Size() == 0 || n == nil {
 		return s
 	}
 
@@ -578,7 +582,7 @@ func (s *Selection) WrapInnerNode(n *html.Node) *Selection {
 }
 
 func (s *Selection) wrapInnerNodes(ns ...*html.Node) *Selection {
-	if len(ns) == 0 {
+	if len(ns) == 0 || ns[0] == nil {
 		return s
 	}
 
@@ -673,6 +677,9 @@ func (s *Selection) manipulateNodes(ns []*html.Node, reverse bool,
 
 	for i, sn := range s.Nodes {
 		for _, n := range ns {
+			if n == nil {
+				continue
+			}
 			if i != lasti {
 				f(sn, cloneNode(n))
 			} else {
