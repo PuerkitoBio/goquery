@@ -4,6 +4,8 @@ import (
 	"log"
 	"strings"
 	"testing"
+
+	"golang.org/x/net/html"
 )
 
 const (
@@ -995,6 +997,101 @@ func TestManipulationNilSelection(t *testing.T) {
 			}
 			if out != tc.want {
 				t.Fatalf("%s(nil): got %q, want %q", tc.name, out, tc.want)
+			}
+		})
+	}
+}
+
+func TestManipulationNilNode(t *testing.T) {
+	nilOnlyCases := []struct {
+		name  string
+		input string
+		sel   string
+		run   func(s *Selection) *Selection
+		want  string
+	}{
+		{"AfterNodes/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.AfterNodes(nil) }, "<div><p>hi</p></div>"},
+		{"AfterNodes/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.AfterNodes(nil) }, "<div><p>a</p><p>b</p></div>"},
+		{"AppendNodes/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.AppendNodes(nil) }, "<div><p>hi</p></div>"},
+		{"AppendNodes/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.AppendNodes(nil) }, "<div><p>a</p><p>b</p></div>"},
+		{"BeforeNodes/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.BeforeNodes(nil) }, "<div><p>hi</p></div>"},
+		{"BeforeNodes/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.BeforeNodes(nil) }, "<div><p>a</p><p>b</p></div>"},
+		{"PrependNodes/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.PrependNodes(nil) }, "<div><p>hi</p></div>"},
+		{"PrependNodes/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.PrependNodes(nil) }, "<div><p>a</p><p>b</p></div>"},
+		{"ReplaceWithNodes/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.ReplaceWithNodes(nil) }, "<div></div>"},
+		{"ReplaceWithNodes/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.ReplaceWithNodes(nil) }, "<div></div>"},
+		{"WrapNode/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.WrapNode(nil) }, "<div><p>hi</p></div>"},
+		{"WrapNode/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.WrapNode(nil) }, "<div><p>a</p><p>b</p></div>"},
+		{"WrapAllNode/single", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.WrapAllNode(nil) }, "<div><p>hi</p></div>"},
+		{"WrapAllNode/multi", "<div><p>a</p><p>b</p></div>", "p", func(s *Selection) *Selection { return s.WrapAllNode(nil) }, "<div><p>a</p><p>b</p></div>"},
+		{"WrapInnerNode/with-contents", "<div><p>hi</p></div>", "p", func(s *Selection) *Selection { return s.WrapInnerNode(nil) }, "<div><p>hi</p></div>"},
+		{"WrapInnerNode/empty", "<div><p></p></div>", "p", func(s *Selection) *Selection { return s.WrapInnerNode(nil) }, "<div><p></p></div>"},
+	}
+
+	for _, tc := range nilOnlyCases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadString(t, tc.input)
+			sel := doc.Find(tc.sel)
+			if got := tc.run(sel); got != sel {
+				t.Fatalf("%s: did not return original selection", tc.name)
+			}
+			out, err := OuterHtml(doc.Find("div"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out != tc.want {
+				t.Fatalf("%s: got %q, want %q", tc.name, out, tc.want)
+			}
+		})
+	}
+
+	mixedCases := []struct {
+		name string
+		run  func(s *Selection, a, b *html.Node) *Selection
+		want string
+	}{
+		{
+			"AfterNodes/mixed",
+			func(s *Selection, a, b *html.Node) *Selection { return s.AfterNodes(nil, a, nil, b, nil) },
+			"<div><p>1</p><b>a</b><i>b</i><p>2</p><b>a</b><i>b</i></div>",
+		},
+		{
+			"AppendNodes/mixed",
+			func(s *Selection, a, b *html.Node) *Selection { return s.AppendNodes(nil, a, nil, b, nil) },
+			"<div><p>1<b>a</b><i>b</i></p><p>2<b>a</b><i>b</i></p></div>",
+		},
+		{
+			"BeforeNodes/mixed",
+			func(s *Selection, a, b *html.Node) *Selection { return s.BeforeNodes(nil, a, nil, b, nil) },
+			"<div><b>a</b><i>b</i><p>1</p><b>a</b><i>b</i><p>2</p></div>",
+		},
+		{
+			"PrependNodes/mixed",
+			func(s *Selection, a, b *html.Node) *Selection { return s.PrependNodes(nil, a, nil, b, nil) },
+			"<div><p><b>a</b><i>b</i>1</p><p><b>a</b><i>b</i>2</p></div>",
+		},
+		{
+			"ReplaceWithNodes/mixed",
+			func(s *Selection, a, b *html.Node) *Selection { return s.ReplaceWithNodes(nil, a, nil, b, nil) },
+			"<div><b>a</b><i>b</i><b>a</b><i>b</i></div>",
+		},
+	}
+
+	for _, tc := range mixedCases {
+		t.Run(tc.name, func(t *testing.T) {
+			doc := loadString(t, "<div><p>1</p><p>2</p></div><span><b>a</b><i>b</i></span>")
+			p := doc.Find("p")
+			a := doc.Find("b").Get(0)
+			b := doc.Find("i").Get(0)
+			if got := tc.run(p, a, b); got != p {
+				t.Fatalf("%s: did not return original selection", tc.name)
+			}
+			out, err := OuterHtml(doc.Find("div"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if out != tc.want {
+				t.Fatalf("%s: got %q, want %q", tc.name, out, tc.want)
 			}
 		})
 	}
