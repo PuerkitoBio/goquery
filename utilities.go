@@ -205,7 +205,7 @@ func appendWithoutDuplicates(target []*html.Node, nodes []*html.Node, targetSet 
 	// (unless a non-nil targetSet is passed, in which case the caller knows better).
 	if targetSet == nil && len(target)+len(nodes) < minNodesForSet {
 		for _, n := range nodes {
-			if !isInSlice(target, n) {
+			if n != nil && !isInSlice(target, n) {
 				target = append(target, n)
 			}
 		}
@@ -221,7 +221,7 @@ func appendWithoutDuplicates(target []*html.Node, nodes []*html.Node, targetSet 
 		}
 	}
 	for _, n := range nodes {
-		if !targetSet[n] {
+		if n != nil && !targetSet[n] {
 			target = append(target, n)
 			targetSet[n] = true
 		}

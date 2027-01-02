@@ -63,6 +63,32 @@ func TestAddNodesNone(t *testing.T) {
 	assertLength(t, sel.Nodes, 6)
 }
 
+func TestAddNodesIgnoresNil(t *testing.T) {
+	doc, err := NewDocumentFromReader(strings.NewReader("<p>one</p><p>two</p>"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	first := doc.Find("p").First()
+	second := first.Get(0).NextSibling
+	for _, size := range []int{3, minNodesForSet} {
+		t.Run(fmt.Sprint(size), func(t *testing.T) {
+			nodes := make([]*html.Node, size)
+			if got := first.AddNodes(nodes...); got.Length() != 1 {
+				t.Errorf("adding only nil nodes: got length %d, want 1", got.Length())
+			}
+
+			nodes[1], nodes[2] = second, second
+			got := first.AddNodes(nodes...)
+			if got.Length() != 2 || got.Get(0) != first.Get(0) || got.Get(1) != second {
+				t.Fatalf("unexpected nodes: %v", got.Nodes)
+			}
+			if got.Text() != "onetwo" || got.End() != first {
+				t.Error("expected both paragraphs and the original selection on the stack")
+			}
+		})
+	}
+}
+
 func TestAddNodesRollback(t *testing.T) {
 	sel := Doc().Find(".pvk-content")
 	sel2 := sel.Find("a")
